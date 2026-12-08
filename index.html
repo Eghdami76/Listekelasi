@@ -1,0 +1,292 @@
+<meta name='viewport' content='width=device-width, initial-scale=1'/><!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ابزار مقایسه لیست اسامی</title>
+    <style>
+        body {
+            font-family: Tahoma, Arial, sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        h2 {
+            text-align: center;
+            color: #2c3e50;
+        }
+        .lists-container {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+        .list-box {
+            flex: 1;
+            min-width: 300px;
+            display: flex;
+            flex-direction: column;
+        }
+        label {
+            font-weight: bold;
+            margin-bottom: 5px;
+            color: #34495e;
+        }
+        textarea {
+            width: 100%;
+            height: 250px;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            font-family: Tahoma;
+            font-size: 14px;
+            resize: vertical;
+            box-sizing: border-box;
+            direction: rtl;
+        }
+        .mic-btn {
+            margin-top: 5px;
+            background-color: #e74c3c;
+            color: white;
+            border: none;
+            padding: 8px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.3s;
+        }
+        .mic-btn.recording {
+            background-color: #c0392b;
+            animation: pulse 1.5s infinite;
+        }
+        .compare-btn {
+            display: block;
+            width: 100%;
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        .compare-btn:hover {
+            background-color: #2980b9;
+        }
+        .result-box {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #fdf2e9;
+            border: 2px dashed #e67e22;
+            border-radius: 5px;
+            min-height: 50px;
+            display: none;
+        }
+        .result-box h3 {
+            margin-top: 0;
+            color: #d35400;
+        }
+        .missing-list {
+            list-style-type: decimal;
+            padding-right: 20px;
+            line-height: 1.8;
+            font-size: 16px;
+            color: #c0392b;
+            font-weight: bold;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+        .note {
+            font-size: 12px;
+            color: #7f8c8d;
+            margin-top: 10px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>ابزار مقایسه لیست کلاس</h2>
+    
+    <div class="lists-container">
+        <!-- کادر اول: لیست اصلی -->
+        <div class="list-box">
+            <label>۱. لیست اصلی (کلاس):</label>
+            <textarea id="masterList" placeholder="اسامی را وارد کنید... (هر اسم در یک خط جدید یا با ویرگول جدا شود)"></textarea>
+            <button class="mic-btn" id="micMaster">🎤 ضبط ویس لیست اصلی</button>
+        </div>
+
+        <!-- کادر دوم: لیستی که خوانده شده -->
+        <div class="list-box">
+            <label>۲. لیستی که خوانده شده:</label>
+            <textarea id="readList" placeholder="اسامی خوانده شده را وارد کنید..."></textarea>
+            <button class="mic-btn" id="micRead">🎤 ضبط ویس لیست خوانده شده</button>
+        </div>
+    </div>
+
+    <button class="compare-btn" id="compareBtn">مقایسه کن (اسامی جا افتاده را پیدا کن)</button>
+
+    <!-- کادر نمایش نتیجه -->
+    <div class="result-box" id="resultBox">
+        <h3>اسامی‌ای که در لیست دوم خوانده نشده‌اند:</h3>
+        <ol class="missing-list" id="missingList"></ol>
+    </div>
+
+    <p class="note">توجه: برای استفاده از قابلیت میکروفون، حتماً از مرورگر Chrome یا Edge استفاده کنید و به مرورگر اجازه دسترسی به میکروفون را بدهید.</p>
+</div>
+
+<script>
+    // تابع برای یکسان‌سازی حروف عربی و فارسی و حذف فاصله‌های اضافی
+    function normalizeText(text) {
+        if (!text) return "";
+        return text
+            .replace(/ي/g, 'ی') // ي عربی به ی فارسی
+            .replace(/ك/g, 'ک') // ك عربی به ک فارسی
+            .replace(/[^\u0600-\u06FF\s]/g, '') // فقط حروف فارسی و فاصله را نگه دار
+            .replace(/\s+/g, ' ') // فاصله‌های اضافی را یکی کن
+            .trim();
+    }
+
+    // تبدیل متن به آرایه
+    function parseList(text) {
+        // جدا کردن با خط جدید، ویرگول فارسی یا انگلیسی
+        let items = text.split(/[\n،,]+/);
+        let parsed = [];
+        for (let item of items) {
+            let normalized = normalizeText(item);
+            if (normalized) {
+                parsed.push({ original: item.trim(), normalized: normalized });
+            }
+        }
+        return parsed;
+    }
+
+    // تابع مقایسه
+    document.getElementById('compareBtn').addEventListener('click', () => {
+        const masterText = document.getElementById('masterList').value;
+        const readText = document.getElementById('readList').value;
+
+        const masterNames = parseList(masterText);
+        const readNames = parseList(readText);
+
+        // استخراج نسخه نرمالایز شده اسامی خوانده شده برای جستجوی سریع‌تر
+        const readNormalizedSet = new Set(readNames.map(n => n.normalized));
+
+        // پیدا کردن اسامی جا افتاده
+        const missingNames = masterNames.filter(name => !readNormalizedSet.has(name.normalized));
+
+        // نمایش نتیجه
+        const resultBox = document.getElementById('resultBox');
+        const missingList = document.getElementById('missingList');
+        
+        missingList.innerHTML = ''; // پاک کردن نتایج قبلی
+
+        if (missingNames.length === 0 && masterNames.length > 0) {
+            missingList.innerHTML = '<li style="color: green; list-style-type: none;">هیچ اسمی جا نیفتاده است! همه اسامی خوانده شده‌اند.</li>';
+        } else if (masterNames.length === 0) {
+            missingList.innerHTML = '<li style="color: orange; list-style-type: none;">لطفا لیست اصلی را وارد کنید.</li>';
+        } else {
+            missingNames.forEach(name => {
+                const li = document.createElement('li');
+                li.textContent = name.original;
+                missingList.appendChild(li);
+            });
+        }
+        
+        resultBox.style.display = 'block';
+    });
+
+    // --- تنظیمات قابلیت تشخیص گفتار (ویس) ---
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    
+    if (SpeechRecognition) {
+        setupSpeechRecognition('micMaster', 'masterList');
+        setupSpeechRecognition('micRead', 'readList');
+    } else {
+        alert("مرورگر شما از قابلیت تشخیص گفتار پشتیبانی نمی‌کند. لطفاً از Google Chrome استفاده کنید.");
+        document.getElementById('micMaster').disabled = true;
+        document.getElementById('micRead').disabled = true;
+    }
+
+    function setupSpeechRecognition(btnId, textareaId) {
+        const btn = document.getElementById(btnId);
+        const textarea = document.getElementById(textareaId);
+        const recognition = new SpeechRecognition();
+        
+        recognition.lang = 'fa-IR'; // زبان فارسی
+        recognition.continuous = true; // گوش دادن مداوم
+        recognition.interimResults = false; // فقط نتایج نهایی را نشان بده
+
+        let isRecording = false;
+
+        btn.addEventListener('click', () => {
+            if (isRecording) {
+                recognition.stop();
+                btn.classList.remove('recording');
+                btn.textContent = btnId === 'micMaster' ? '🎤 ضبط ویس لیست اصلی' : '🎤 ضبط ویس لیست خوانده شده';
+                isRecording = false;
+            } else {
+                try {
+                    recognition.start();
+                    btn.classList.add('recording');
+                    btn.textContent = '⏹️ توقف ضبط...';
+                    isRecording = true;
+                } catch (e) {
+                    console.error(e);
+                }
+            }
+        });
+
+        recognition.onresult = (event) => {
+            let finalTranscript = '';
+            for (let i = event.resultIndex; i < event.results.length; ++i) {
+                if (event.results[i].isFinal) {
+                    finalTranscript += event.results[i][0].transcript + '\n';
+                }
+            }
+            if (finalTranscript) {
+                // اضافه کردن متن به تکست باکس
+                textarea.value += finalTranscript;
+            }
+        };
+
+        recognition.onerror = (event) => {
+            console.error('Speech recognition error', event.error);
+            btn.classList.remove('recording');
+            btn.textContent = btnId === 'micMaster' ? '🎤 ضبط ویس لیست اصلی' : '🎤 ضبط ویس لیست خوانده شده';
+            isRecording = false;
+            if (event.error === 'not-allowed') {
+                alert("دسترسی به میکروفون داده نشده است. لطفاً از تنظیمات مرورگر اجازه دهید.");
+            }
+        };
+
+        recognition.onend = () => {
+            if (isRecording) {
+                // اگر کاربر دستی متوقف نکرده بود، دوباره شروع کن (برای جلوگیری از قطع شدن در وسط کار)
+                // برای جلوگیری از باگ، فقط وقتی که کاربر کلیک نکرده دوباره روشن میکنیم
+                // در اینجا برای سادگی متوقف می‌کنیم تا کاربر دوباره کلیک کند
+                btn.classList.remove('recording');
+                btn.textContent = btnId === 'micMaster' ? '🎤 ضبط ویس لیست اصلی' : '🎤 ضبط ویس لیست خوانده شده';
+                isRecording = false;
+            }
+        };
+    }
+</script>
+
+</body>
+</html>
